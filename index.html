@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inventory Optimization Tracker</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom scrollbar for better aesthetics */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Font setup */
+        html { font-family: 'Inter', sans-serif; }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-blue': '#1e40af',
+                        'primary-light': '#eff6ff',
+                        'danger-light': '#fee2e2',
+                        'success-light': '#dcfce7',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50 min-h-screen p-4 md:p-8">
+
+    <!-- Main Application Container -->
+    <div id="app" class="max-w-7xl mx-auto">
+        <header class="mb-8">
+            <h1 class="text-3xl font-extrabold text-gray-900 tracking-tight">
+                Smart Inventory Manager
+            </h1>
+            <p class="text-gray-500 mt-1">
+                Optimize stock levels using Economic Order Quantity (EOQ) and Reorder Point (ROP).
+            </p>
+        </header>
+
+        <!-- Dashboard Summary Section -->
+        <section id="dashboard" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+            <!-- Total Stock Value -->
+            <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                <p class="text-sm font-medium text-gray-500">Total Stock Value</p>
+                <p id="totalStockValue" class="mt-1 text-3xl font-semibold text-primary-blue">₹0.00</p>
+                <span class="text-xs text-gray-400 mt-1 block">(Total Stock x Price)</span>
+            </div>
+
+            <!-- Low Stock Alerts -->
+            <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                <p class="text-sm font-medium text-gray-500">Low Stock Alerts</p>
+                <p id="lowStockCount" class="mt-1 text-3xl font-semibold text-red-600">0</p>
+                <span id="lowStockMessage" class="text-xs text-red-500 mt-1 block"></span>
+            </div>
+
+            <!-- EOQ Recommendation Summary -->
+            <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                <p class="text-sm font-medium text-gray-500">EOQ Recommendation Units</p>
+                <p id="eoqRecommendation" class="mt-1 text-3xl font-semibold text-green-600">0</p>
+                <span class="text-xs text-gray-400 mt-1 block">(Recommended order quantity for low-stock items)</span>
+            </div>
+        </section>
+
+        <!-- Product Table and Actions -->
+        <section>
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-semibold text-gray-800">Product List</h2>
+                <button onclick="openProductModal()"
+                    class="flex items-center bg-primary-blue hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md hover:shadow-lg">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                    Add New Product
+                </button>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product / SKU</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price (₹)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Demand (D)</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">EOQ / ROP</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status / Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="productTableBody" class="bg-white divide-y divide-gray-200">
+                        <!-- Product rows will be injected here by JavaScript -->
+                    </tbody>
+                </table>
+                <div id="noProductsMessage" class="text-center p-6 text-gray-500 hidden">No products added yet. Start by adding a new item!</div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Product Modal (Add/Edit) -->
+    <div id="productModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 hidden items-center justify-center p-4 z-50 transition-opacity duration-300">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all duration-300 scale-95 opacity-0" id="productModalContent">
+            <form id="productForm" class="p-6">
+                <h3 class="text-xl font-semibold text-gray-900 mb-4" id="productModalTitle">Add New Product</h3>
+                <input type="hidden" id="productId">
+
+                <!-- Product Details -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <label for="name" class="block text-sm font-medium text-gray-700">Name</label>
+                        <input type="text" id="name" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                    <div>
+                        <label for="sku" class="block text-sm font-medium text-gray-700">SKU</label>
+                        <input type="text" id="sku" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                    <div>
+                        <label for="price" class="block text-sm font-medium text-gray-700">Price (₹)</label>
+                        <input type="number" id="price" required min="0.01" step="0.01" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                    <div>
+                        <label for="stock" class="block text-sm font-medium text-gray-700">Current Stock</label>
+                        <input type="number" id="stock" required min="0" step="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                </div>
+
+                <h4 class="text-lg font-medium text-gray-900 mt-6 mb-3">Inventory Optimization Inputs</h4>
+
+                <!-- EOQ/ROP Inputs -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="annualDemand" class="block text-sm font-medium text-gray-700">Annual Demand (D)</label>
+                        <input type="number" id="annualDemand" required min="1" step="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                    <div>
+                        <label for="orderingCost" class="block text-sm font-medium text-gray-700">Ordering Cost (S, ₹/order)</label>
+                        <input type="number" id="orderingCost" required min="0.01" step="0.01" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                    <div>
+                        <label for="holdingCost" class="block text-sm font-medium text-gray-700">Holding Cost (H, ₹/unit/year)</label>
+                        <input type="number" id="holdingCost" required min="0.01" step="0.01" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                    <div>
+                        <label for="leadTime" class="block text-sm font-medium text-gray-700">Lead Time (L, days)</label>
+                        <input type="number" id="leadTime" required min="1" step="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="mt-8 flex justify-end space-x-3">
+                    <button type="button" onclick="closeProductModal()" class="bg-gray-200 text-gray-700 hover:bg-gray-300 font-bold py-2 px-4 rounded-lg transition duration-150">
+                        Cancel
+                    </button>
+                    <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md">
+                        Save Product
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Stock Update Modal -->
+    <div id="stockModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 hidden items-center justify-center p-4 z-50 transition-opacity duration-300">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden transform transition-all duration-300 scale-95 opacity-0" id="stockModalContent">
+            <form id="stockForm" class="p-6">
+                <h3 class="text-xl font-semibold text-gray-900 mb-4">Update Stock for <span id="stockProductName" class="text-primary-blue"></span></h3>
+                <input type="hidden" id="stockProductId">
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700">Action</label>
+                    <select id="stockAction" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                        <option value="purchase">Purchase (Add Stock)</option>
+                        <option value="sell">Sell (Reduce Stock)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="stockQuantity" class="block text-sm font-medium text-gray-700">Quantity</label>
+                    <input type="number" id="stockQuantity" required min="1" step="1" value="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary-blue focus:ring-primary-blue p-2 border">
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="mt-8 flex justify-end space-x-3">
+                    <button type="button" onclick="closeStockModal()" class="bg-gray-200 text-gray-700 hover:bg-gray-300 font-bold py-2 px-4 rounded-lg transition duration-150">
+                        Cancel
+                    </button>
+                    <button type="submit" class="bg-primary-blue hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md">
+                        Apply Update
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Message Box for Alerts (Replaces alert()) -->
+    <div id="messageBox" class="fixed bottom-4 right-4 hidden z-50">
+        <div id="messageBoxContent" class="bg-gray-800 text-white p-4 rounded-lg shadow-xl text-sm max-w-xs transition-transform duration-300"></div>
+    </div>
+
+
+    <script>
+        const STORAGE_KEY = 'inventoryTrackerProducts';
+        let products = [];
+
+        // --- Utility Functions ---
+
+        /**
+         * Generates a simple unique ID for products.
+         * @returns {string} Unique ID.
+         */
+        const generateId = () => Date.now().toString(36) + Math.random().toString(36).substring(2, 9);
+
+        /**
+         * Displays a non-intrusive message box (replacing alert()).
+         * @param {string} message - The message to display.
+         * @param {number} duration - Duration in milliseconds.
+         */
+        function showMessage(message, duration = 3000) {
+            const box = document.getElementById('messageBox');
+            const content = document.getElementById('messageBoxContent');
+            content.textContent = message;
+            box.classList.remove('hidden');
+
+            setTimeout(() => {
+                box.classList.add('hidden');
+            }, duration);
+        }
+
+        /**
+         * Calculates EOQ and ROP based on input parameters.
+         * @param {number} D Annual Demand
+         * @param {number} S Ordering Cost
+         * @param {number} H Holding Cost
+         * @param {number} L Lead Time (days)
+         * @returns {{eoq: number, rop: number}} Calculated values.
+         */
+        function calculateInventoryMetrics(D, S, H, L) {
+            // EOQ Formula: EOQ = sqrt((2 * D * S) / H)
+            const eoq = Math.sqrt((2 * D * S) / H);
+
+            // Daily Demand (d): d = D / 365 (assuming 365 working days)
+            const dailyDemand = D / 365;
+
+            // ROP Formula: ROP = d * L (rounded up for safety)
+            const rop = Math.ceil(dailyDemand * L);
+
+            return {
+                eoq: Math.round(eoq), // EOQ is usually rounded to the nearest integer
+                rop: rop
+            };
+        }
+
+        // --- Data Storage and Loading ---
+
+        /**
+         * Loads product data from localStorage.
+         */
+        function loadProducts() {
+            try {
+                const data = localStorage.getItem(STORAGE_KEY);
+                products = data ? JSON.parse(data) : [];
+            } catch (error) {
+                console.error("Error loading data from localStorage:", error);
+                products = [];
+            }
+        }
+
+        /**
+         * Saves product data to localStorage.
+         */
+        function saveProducts() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+                renderApp(); // Re-render the app after saving
+            } catch (error) {
+                console.error("Error saving data to localStorage:", error);
+                showMessage("Could not save data. Local storage might be full.");
+            }
+        }
+
+        // --- Rendering Functions ---
+
+        /**
+         * Renders the main dashboard summary section.
+         */
+        function renderDashboard() {
+            const totalStockValueEl = document.getElementById('totalStockValue');
+            const lowStockCountEl = document.getElementById('lowStockCount');
+            const lowStockMessageEl = document.getElementById('lowStockMessage');
+            const eoqRecommendationEl = document.getElementById('eoqRecommendation');
+
+            let totalStockValue = 0;
+            let lowStockCount = 0;
+            let totalEoqRecommendation = 0;
+
+            products.forEach(p => {
+                totalStockValue += p.stock * p.price;
+
+                if (p.stock < p.rop) {
+                    lowStockCount++;
+                    // EOQ recommendation for low-stock items
+                    totalEoqRecommendation += p.eoq;
+                }
+            });
+
+            totalStockValueEl.textContent = `₹${totalStockValue.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+            lowStockCountEl.textContent = lowStockCount;
+
+            if (lowStockCount > 0) {
+                lowStockMessageEl.textContent = `${lowStockCount} product(s) require immediate reorder.`;
+            } else {
+                lowStockMessageEl.textContent = "All stock levels are safe.";
+            }
+            
+            eoqRecommendationEl.textContent = totalEoqRecommendation.toLocaleString();
+        }
+
+        /**
+         * Renders the product table.
+         */
+        function renderProductTable() {
+            const tableBody = document.getElementById('productTableBody');
+            const noProductsMessage = document.getElementById('noProductsMessage');
+            tableBody.innerHTML = '';
+
+            if (products.length === 0) {
+                noProductsMessage.classList.remove('hidden');
+                return;
+            } else {
+                noProductsMessage.classList.add('hidden');
+            }
+
+            products.forEach(product => {
+                const isLowStock = product.stock < product.rop;
+                const row = document.createElement('tr');
+                row.className = `transition duration-100 ${isLowStock ? 'bg-danger-light hover:bg-red-200' : 'hover:bg-gray-50'}`;
+                
+                // Product / SKU
+                const nameCell = `<td class="px-6 py-4 whitespace-nowrap">
+                    <div class="text-sm font-medium text-gray-900">${product.name}</div>
+                    <div class="text-xs text-gray-500">SKU: ${product.sku}</div>
+                </td>`;
+
+                // Stock
+                const stockCell = `<td class="px-6 py-4 whitespace-nowrap text-sm font-bold ${isLowStock ? 'text-red-600' : 'text-gray-900'}">
+                    ${product.stock.toLocaleString()}
+                </td>`;
+
+                // Price & Demand
+                const priceDemandCell = `<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <span class="font-medium">₹${product.price.toFixed(2)}</span>
+                    <div class="text-xs text-gray-500">D: ${product.annualDemand.toLocaleString()}</div>
+                </td>`;
+
+                // EOQ / ROP
+                const metricsCell = `<td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <span class="font-medium text-green-700">EOQ: ${product.eoq.toLocaleString()}</span>
+                    <div class="text-xs text-orange-600">ROP: ${product.rop.toLocaleString()}</div>
+                </td>`;
+
+                // Status / Actions
+                const statusActionsCell = `<td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                    <div class="flex items-center space-x-2 mb-2">
+                        ${isLowStock 
+                            ? `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">REORDER NOW</span>`
+                            : `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">In Stock</span>`
+                        }
+                    </div>
+                    <div class="flex space-x-2">
+                        <button onclick="openStockModal('${product.id}')" class="text-primary-blue hover:text-blue-700 text-xs font-semibold">Update</button>
+                        <button onclick="openProductModal('${product.id}')" class="text-gray-500 hover:text-gray-700 text-xs font-semibold">Edit</button>
+                        <button onclick="deleteProduct('${product.id}')" class="text-red-500 hover:text-red-700 text-xs font-semibold">Delete</button>
+                    </div>
+                </td>`;
+
+                row.innerHTML = nameCell + stockCell + priceDemandCell + metricsCell + statusActionsCell;
+                tableBody.appendChild(row);
+            });
+        }
+
+        /**
+         * Main render function that calls dashboard and table renders.
+         */
+        function renderApp() {
+            renderDashboard();
+            renderProductTable();
+        }
+
+        // --- Modal Control ---
+
+        /**
+         * Handles opening and populating the Product (Add/Edit) Modal.
+         * @param {string | null} productId - The ID of the product to edit, or null for new product.
+         */
+        function openProductModal(productId = null) {
+            const modal = document.getElementById('productModal');
+            const modalContent = document.getElementById('productModalContent');
+            const title = document.getElementById('productModalTitle');
+            const form = document.getElementById('productForm');
+
+            // Reset form
+            form.reset();
+            document.getElementById('productId').value = '';
+
+            if (productId) {
+                const product = products.find(p => p.id === productId);
+                if (!product) return;
+
+                title.textContent = `Edit Product: ${product.name}`;
+                document.getElementById('productId').value = product.id;
+                document.getElementById('name').value = product.name;
+                document.getElementById('sku').value = product.sku;
+                document.getElementById('price').value = product.price;
+                document.getElementById('stock').value = product.stock;
+                document.getElementById('annualDemand').value = product.annualDemand;
+                document.getElementById('orderingCost').value = product.orderingCost;
+                document.getElementById('holdingCost').value = product.holdingCost;
+                document.getElementById('leadTime').value = product.leadTime;
+
+            } else {
+                title.textContent = 'Add New Product';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                modalContent.classList.remove('scale-95', 'opacity-0');
+                modalContent.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        /**
+         * Closes the Product (Add/Edit) Modal.
+         */
+        function closeProductModal() {
+            const modal = document.getElementById('productModal');
+            const modalContent = document.getElementById('productModalContent');
+            modalContent.classList.remove('scale-100', 'opacity-100');
+            modalContent.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }, 300);
+        }
+        
+        /**
+         * Handles opening and populating the Stock Update Modal.
+         * @param {string} productId - The ID of the product to update.
+         */
+        function openStockModal(productId) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+
+            document.getElementById('stockProductId').value = productId;
+            document.getElementById('stockProductName').textContent = product.name;
+            
+            const modal = document.getElementById('stockModal');
+            const modalContent = document.getElementById('stockModalContent');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                modalContent.classList.remove('scale-95', 'opacity-0');
+                modalContent.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        /**
+         * Closes the Stock Update Modal.
+         */
+        function closeStockModal() {
+            const modal = document.getElementById('stockModal');
+            const modalContent = document.getElementById('stockModalContent');
+            modalContent.classList.remove('scale-100', 'opacity-100');
+            modalContent.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+
+        // --- CRUD and Update Logic ---
+
+        /**
+         * Handles form submission for adding or editing a product.
+         */
+        document.getElementById('productForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const id = document.getElementById('productId').value || generateId();
+            const isEditing = !!document.getElementById('productId').value;
+
+            // Get raw input values (as strings)
+            const inputName = document.getElementById('name').value.trim();
+            const inputSku = document.getElementById('sku').value.trim();
+            const inputPrice = parseFloat(document.getElementById('price').value);
+            const inputStock = parseInt(document.getElementById('stock').value, 10);
+            const inputD = parseInt(document.getElementById('annualDemand').value, 10);
+            const inputS = parseFloat(document.getElementById('orderingCost').value);
+            const inputH = parseFloat(document.getElementById('holdingCost').value);
+            const inputL = parseInt(document.getElementById('leadTime').value, 10);
+
+            if (inputD <= 0 || inputS <= 0 || inputH <= 0 || inputL <= 0) {
+                 showMessage("Annual Demand, Costs, and Lead Time must be greater than zero.", 4000);
+                 return;
+            }
+
+            // Calculate metrics
+            const metrics = calculateInventoryMetrics(inputD, inputS, inputH, inputL);
+
+            const newProduct = {
+                id: id,
+                name: inputName,
+                sku: inputSku,
+                price: inputPrice,
+                stock: inputStock,
+                annualDemand: inputD,
+                orderingCost: inputS,
+                holdingCost: inputH,
+                leadTime: inputL,
+                eoq: metrics.eoq,
+                rop: metrics.rop
+            };
+
+            if (isEditing) {
+                // Update existing product
+                const index = products.findIndex(p => p.id === id);
+                if (index !== -1) {
+                    products[index] = newProduct;
+                    showMessage(`Product "${newProduct.name}" updated successfully.`, 2000);
+                }
+            } else {
+                // Add new product
+                products.push(newProduct);
+                showMessage(`Product "${newProduct.name}" added successfully.`, 2000);
+            }
+
+            saveProducts();
+            closeProductModal();
+        });
+
+        /**
+         * Handles stock update form submission (Sell/Purchase).
+         */
+        document.getElementById('stockForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const productId = document.getElementById('stockProductId').value;
+            const action = document.getElementById('stockAction').value;
+            const quantity = parseInt(document.getElementById('stockQuantity').value, 10);
+
+            if (quantity <= 0) {
+                showMessage("Quantity must be greater than zero.", 2000);
+                return;
+            }
+
+            const productIndex = products.findIndex(p => p.id === productId);
+            if (productIndex === -1) {
+                showMessage("Error: Product not found.", 2000);
+                return;
+            }
+
+            const product = products[productIndex];
+
+            if (action === 'purchase') {
+                product.stock += quantity;
+                showMessage(`${quantity} unit(s) purchased for ${product.name}.`, 2000);
+            } else if (action === 'sell') {
+                if (product.stock < quantity) {
+                    showMessage(`Cannot sell ${quantity} units. Only ${product.stock} in stock.`, 3000);
+                    return;
+                }
+                product.stock -= quantity;
+                showMessage(`${quantity} unit(s) sold for ${product.name}.`, 2000);
+            }
+            
+            // Update the product in the array
+            products[productIndex] = product;
+            saveProducts();
+            closeStockModal();
+        });
+
+        /**
+         * Deletes a product from the list.
+         * @param {string} productId - The ID of the product to delete.
+         */
+        function deleteProduct(productId) {
+            if (confirm("Are you sure you want to delete this product? This action cannot be undone.")) {
+                products = products.filter(p => p.id !== productId);
+                saveProducts();
+                showMessage("Product deleted.", 2000);
+            }
+        }
+
+        // --- Initialization ---
+
+        window.onload = () => {
+            loadProducts();
+
+            // Setup the initial test product if the storage is empty
+            if (products.length === 0) {
+                const testProductMetrics = calculateInventoryMetrics(10000, 500, 10, 7);
+                products.push({
+                    id: generateId(),
+                    name: "Widget Pro",
+                    sku: "DWP-001",
+                    price: 25.50,
+                    stock: 150,
+                    annualDemand: 10000,
+                    orderingCost: 500,
+                    holdingCost: 10,
+                    leadTime: 7,
+                    eoq: testProductMetrics.eoq, // Expected: 1000
+                    rop: testProductMetrics.rop  // Expected: 192 (using D/365 * L)
+                });
+                saveProducts(); // This will trigger the first renderApp()
+            } else {
+                renderApp();
+            }
+        };
+    </script>
+</body>
+</html>
